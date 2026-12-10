@@ -30,8 +30,9 @@ git clone <仓库地址> "$env:USERPROFILE\.codex\skills\satloom-wiki-editor"
 ├── cache/                   # 编辑前/后的 Wikitext 快照缓存
 ├── wikitext_diff/           # Wikitext 差异对比工具
 │   └── aidiff.py            #   生成 HTML 差异报告并打开浏览器
-├── 编写规范/                 # 26 份卫星百科 Wikitext 规范文件
-├── WIKI_EDIT_GUIDE.md       # AI 编辑流程与卫星百科综合规则
+├── 编写规范/                 # 26 份卫星百科 Wikitext 原始规范
+├── SKILL.md                 # AI 编辑工作流与本地 API / MCP 操作指南
+├── WIKI_STYLE_GUIDE.md      # 卫星百科编写规范与编辑风格
 └── README.md                # 本文件
 ```
 
@@ -91,16 +92,15 @@ pip install -r requirements.txt
 
 ### 3. AI 自动执行编辑流程
 
-AI 会按照 `WIKI_EDIT_GUIDE.md` 中的编辑流程和综合规则执行：
+AI 会按照 `SKILL.md` 的操作流程与 `WIKI_STYLE_GUIDE.md` 的站点风格执行：
 
 1. **前置检查** — 检查本地服务是否运行，必要时自动启动
-2. **数据获取** — 通过 Firecrawl 抓取外部网页内容
-3. **拉取原词条** — `GET /v1/pages/{title}` 获取现有 Wiki 内容
-4. **缓存原版** — 保存到 `cache/{词条名}_{时间戳}_original.wikitext`
-5. **生成修改版** — 结合外部数据与编辑规则生成新内容
-6. **差异对比** — 使用 aidiff.py 生成 HTML 差异报告
-7. **展示变更 + 等待确认** — 向用户展示增删改摘要
-8. **推送编辑** — 用户确认后，`PUT /v1/pages/{title}` 将修改写入 Wiki
+2. **拉取原词条** — `GET /v1/pages/{title}` 获取现有 Wiki 内容
+3. **缓存原版** — 保存到 `cache/{词条名}_{时间戳}_original.wikitext`
+4. **生成修改版** — 结合参考资料与站点风格生成新内容，并用 `POST /v1/check-pagename` 校对内链
+5. **差异对比** — 使用 aidiff.py 生成 HTML 差异报告
+6. **展示变更 + 等待确认** — 向用户展示增删改摘要
+7. **推送编辑** — 用户确认后，`PUT /v1/pages/{title}` 将修改写入 Wiki
 
 ### 4. 审查并确认
 

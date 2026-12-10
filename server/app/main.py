@@ -82,6 +82,7 @@ def create_app(server_dir: Path) -> FastAPI:
         )
 
     app.include_router(pages.router)
+    app.include_router(pages.revisions_router)
     app.include_router(categories.router)
     app.include_router(files.router)
     app.include_router(site.router)

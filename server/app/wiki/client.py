@@ -205,6 +205,62 @@ class WikiClientManager:
             log_error("WIKI", f"删除页面失败", f"title=\"{title}\" error={exc}")
             raise
 
+    def page_revisions(
+        self,
+        title: str,
+        limit: int = 20,
+        continue_token: str | None = None,
+        direction: str = "older",
+        include_content: bool = False,
+    ) -> dict:
+        rvprop = "ids|timestamp|flags|comment|user|size"
+        params: dict = {
+            "titles": title,
+            "prop": "revisions",
+            "rvlimit": limit,
+            "rvdir": direction,
+        }
+        if include_content:
+            rvprop += "|content"
+            params["rvslots"] = "main"
+        params["rvprop"] = rvprop
+        if continue_token:
+            params["rvcontinue"] = continue_token
+        log_info(
+            "WIKI",
+            "查询页面修订历史",
+            f"title=\"{title}\" limit={limit} dir={direction} include_content={include_content} continue={continue_token!r}",
+        )
+        return self.api("query", **params)
+
+    def revision_content(self, revid: int) -> dict:
+        log_info("WIKI", "查询指定修订版本", f"revid={revid}")
+        return self.api(
+            "query",
+            revids=revid,
+            prop="revisions",
+            rvprop="ids|timestamp|flags|comment|user|size|content",
+            rvslots="main",
+        )
+
+    def recent_changes(
+        self,
+        limit: int = 50,
+        continue_token: str | None = None,
+        namespace: int | None = None,
+    ) -> dict:
+        params: dict = {
+            "list": "recentchanges",
+            "rclimit": limit,
+            "rcprop": "title|ids|sizes|flags|user|timestamp|comment",
+        }
+        if namespace is not None:
+            params["rcnamespace"] = namespace
+        if continue_token:
+            params["rccontinue"] = continue_token
+        log_info("WIKI", "查询全站最近更改", f"limit={limit} namespace={namespace} continue={continue_token!r}")
+        return self.api("query", **params)
+
     # ── Categories ────────────────────────────────────────────
 
     def list_categories(self, limit: int, continue_token: str | None) -> dict:
