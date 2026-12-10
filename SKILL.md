@@ -1,33 +1,58 @@
 ---
 name: satloom-wiki-editor
-description: 使用本仓库的本地 MediaWiki API、卫星百科编写规范、快照和差异工具，研究、起草、审查或编辑 sat.huijiwiki.com 词条。适用于卫星百科词条的新建、更新和校对任务。
+description: 使用本仓库的本地 MediaWiki API / MCP 工具、快照和差异工具，读取、起草、审查或编辑 sat.huijiwiki.com 词条。适用于卫星百科词条的新建、更新和校对任务。
 metadata:
-  short-description: 按规范编写并审查卫星百科词条
+  short-description: SatLoomAI 本地 API / MCP 操作指南与编辑流程
 ---
 
-# SatLoomAI 卫星百科编辑技能
+# SatLoomAI MCP 与编辑操作指南
 
-本技能用于为卫星百科（`sat.huijiwiki.com`）准备准确、符合站点规范且便于审阅的 Wikitext 修改。本仓库包含本地 MediaWiki API 服务、站点编写规则、页面快照和文本差异工具。
+本指南定义通过本地 MediaWiki API / MCP 工具操作 `sat.huijiwiki.com` 的标准流程与接口。词条正文风格、常用一级标题、格式与分类要求见 [WIKI_STYLE_GUIDE.md](WIKI_STYLE_GUIDE.md)；本地服务安装与启动见 [server/README.md](server/README.md)。
 
-## 开始前阅读
+---
 
-- 阅读 [WIKI_EDIT_GUIDE.md](WIKI_EDIT_GUIDE.md)，其中合并了编辑流程、本地 API、快照命名方式和站点综合规则。遇到特定类型词条时，再查看 `编写规范/` 中对应的详细规范。
-- 阅读 [server/README.md](server/README.md)，了解本地服务的安装、启动和 API 行为。
+## 1. 编辑工作流
 
-## 词条编辑流程
+1. **检查服务**：确认 `GET http://127.0.0.1:6280/health` 返回 `{"ok": true}`；未启动时在 `server/` 下执行 `.venv\Scripts\python.exe run.py`。
+2. **读取原文与建档**：调用 `GET /v1/pages/{title}`（或 MCP 工具 `page.get`）读取现有词条；新建词条前确认 `exists` 为 `false`。将原文保存为 `cache/{词条名}_{YYYYMMDDHHmmss}_original.wikitext`（含命名空间时用全角冒号）。
+3. **起草与内链校验**：依据 [WIKI_STYLE_GUIDE.md](WIKI_STYLE_GUIDE.md) 起草完整 Wikitext。完成后可调用 `POST /v1/check-pagename` 或 MCP 工具 `pagelist.check` 检索正文中命中的站内已有词条。返回列表仅供参考，不会自动补全 `[[...]]`：未匹配到的词条不要加 `[[]]`，已匹配到的词条需结合上下文语义判断是否加超链接。
+4. **保存修改稿与生成 Diff**：将修改稿保存为 `cache/{词条名}_{YYYYMMDDHHmmss}_modified.wikitext`，执行：
+   ```powershell
+   python wikitext_diff/aidiff.py cache/<original> cache/<modified>
+   ```
+5. **展示摘要并等待确认**：向用户展示词条名、操作类型、变更要点、来源与字数变化。**未获用户明确确认前，禁止写入、删除或上传。**
+6. **推送并核实**：用户确认后，调用 `POST /v1/pages`（新建）或 `PUT /v1/pages/{title}`（修改），在 `summary` 中注明来源与变更内容。若响应不明确或失败，先重新 `GET /v1/pages/{title}` 核实页面状态再决定是否重试。
 
-1. 确认用户指定的词条标题、修改范围和资料来源。事实优先采用一手资料和权威报道；区分已确认事实、估算值与不确定信息，并为对应内容保留来源。不得大段复制其他百科网站的内容。
-2. 检查 `http://127.0.0.1:6280/health`。服务不可用时，按照 `server/README.md` 准备或启动服务；如遇环境或站点访问问题，应说明实际阻碍，不要声称编辑成功。
-3. 使用 `GET /v1/pages/{title}` 读取现有词条。新建前确认返回的 `exists` 为 `false`。修改现有词条时保留无关内容和原有结构。
-4. 按照 `WIKI_EDIT_GUIDE.md`，将读取到的原文和拟修改后的完整 Wikitext 分别保存为带时间戳的 `original` 与 `modified` 快照，放在 `cache/` 下。不要将凭证或其他秘密写入快照或回复。
-5. 依据综合规则和对应词条类型规范起草内容。对照资料和现有词条检查名称、日期、单位、链接、模板、分类、引用及 Wikitext 语法。
-6. 使用 `python wikitext_diff/aidiff.py <原文文件> <修改文件>` 生成并检查 HTML 差异报告。向用户概述主要新增、删除和更正；差异报告不能代替事实核查。
-7. 向用户展示修改稿、资料来源和变更摘要。只有得到用户明确确认后，才能进行线上写入。确认新建时使用 `POST /v1/pages`，确认修改现有词条时使用 `PUT /v1/pages/{title}`，并填写简洁的编辑摘要。除非用户明确要求并确认，不要调用删除或文件上传接口。
-8. 如实报告 API 结果。写入失败或结果不明确时，先重新读取页面确认状态，再决定是否重试；未经成功响应或页面状态核实，不要声称写入成功。
+---
 
-## API 与项目约定
+## 2. 本地 API 与 MCP 工具速查
 
-- 本地服务地址为 `http://127.0.0.1:6280`；健康检查地址为 `/health`；交互式 API 文档地址为 `/docs`。
-- 页面读取响应包含 `title`、`text` 和 `exists`。新建和修改请求包含 `text`、`summary`、`minor` 和 `bot` 字段；具体以服务端 Schema 和项目说明为准。
-- 服务可能需要站点凭证，也可能受到 Cloudflare/WAF 限制。不要在技能文件中打印、复制或提交 `credentials.json`。
-- `cache/` 已由 Git 忽略。快照和差异报告保留在本地，除非用户另行要求提供。
+- **Base URL**：`http://127.0.0.1:6280`（交互文档 `/docs`，健康检查 `/health`）
+- **安全边界**：不要读取、打印或提交 `server/credentials.json` 或快照中的敏感信息；`cache/` 已被 Git 忽略。
+
+### REST 端点
+
+| 类别 | 方法与路径 | 说明 |
+|---|---|---|
+| 页面 | `GET /v1/pages/{title}` | 读取页面内容（返回 `title`、`text`、`exists`） |
+| 页面 | `POST /v1/pages` | 新建页面（`title`、`text`、`summary`、`minor`、`bot`） |
+| 页面 | `PUT /v1/pages/{title}` | 修改页面（`text`、`summary`、`minor`、`bot`） |
+| 页面 | `DELETE /v1/pages/{title}` | 删除页面（`reason`，须用户明确要求） |
+| 修订 | `GET /v1/pages/{title}/revisions` | 查询修订历史（`limit`、`continue`、`dir`、`include_content`） |
+| 修订 | `GET /v1/revisions/{revid}` | 获取指定修订版本内容与元数据 |
+| 修订 | `GET /v1/revisions/compare` | 对比两个修订版本（`from_rev`、`to_rev`） |
+| 分类 | `GET /v1/categories` | 分页列出分类（`limit`、`continue`） |
+| 分类 | `GET /v1/categories/{name}/members` | 列出分类成员（`limit`、`continue`） |
+| 文件 | `GET /v1/files/{filename}/info` / `usage` / `download` | 查询文件元数据、引用页面或下载 |
+| 文件 | `POST /v1/files/upload` | 上传文件（`multipart`，须用户明确确认） |
+| 站点 | `GET /v1/site/info` | 获取站点信息、命名空间与统计 |
+| 站点 | `GET /v1/site/recentchanges` | 最近更改（`limit`、`continue`、`namespace`） |
+| 词条检索 | `GET /v1/pagelist` | 获取缓存的全站词条标题列表 |
+| 词条检索 | `POST /v1/check-pagename` | 基于 Aho-Corasick 检测文本中命中的已有词条名 |
+| 管理 | `POST /v1/admin/shutdown` | 关闭本地服务 |
+
+### 统一工具入口（MCP 风格）
+
+- `GET /v1/tools`：列出可用工具及参数 Schema
+- `POST /v1/tools/call`：请求体 `{"name": "<tool_name>", "args": {...}}`
+- 可用工具：`page.get`、`page.create`、`page.update`、`page.delete`、`page.revisions`、`page.revision_get`、`page.revision_compare`、`category.list`、`category.members`、`file.info`、`file.usage`、`site.recentchanges`、`pagelist.check`
