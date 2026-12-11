@@ -104,17 +104,71 @@ class WikiClientManager:
                     ) from exc
             return self._site
 
-    def ensure_login(self) -> Site:
+    def _login_with_clientlogin(self, site: Site, *, reauth_op: str | None = None) -> None:
+        extra_fields: dict[str, str] = {}
+        if reauth_op:
+            ami = site.api(
+                "query",
+                meta="authmanagerinfo",
+                amirequestsfor="login",
+                amireauthenticate=reauth_op,
+            )
+            requests_info = ami.get("query", {}).get("authmanagerinfo", {}).get("requests", [])
+            for req in requests_info:
+                fields = req.get("fields", {}) if isinstance(req, dict) else {}
+                elev = fields.get("elevatedSecurityToken")
+                if isinstance(elev, dict) and elev.get("value"):
+                    extra_fields["elevatedSecurityToken"] = str(elev["value"])
+                    break
+            extra_fields["loginreauthenticate"] = reauth_op
+
+        token_resp = site.api("query", meta="tokens", type="login")
+        login_token = str(token_resp["query"]["tokens"]["logintoken"])
+        resp = site.post(
+            "clientlogin",
+            username=self._creds.username,
+            password=self._creds.password,
+            logintoken=login_token,
+            loginreturnurl=self._site_cfg.base_url,
+            **extra_fields,
+        )
+        cl = resp.get("clientlogin", {}) if isinstance(resp, dict) else {}
+        status = cl.get("status")
+        if status != "PASS":
+            message = cl.get("message") or cl.get("messagecode") or str(resp)
+            raise RuntimeError(f"clientlogin failed: status={status} detail={message}")
+        # 刷新 mwclient 内部的用户态、权限与 token 缓存
+        site.tokens.clear()
+        site.site_init()
+
+    def ensure_login(self, *, force_reauth: bool = False, reauth_op: str | None = None) -> Site:
         with self._lock:
             site = self._ensure_site()
-            if self._is_logged_in:
+            if self._is_logged_in and not force_reauth:
                 return site
 
-            log_info("WIKI", "登录 Wiki", f"user={self._creds.username}")
+            action_label = "重新验证 Wiki 登录" if force_reauth else "登录 Wiki"
+            log_info("WIKI", action_label, f"user={self._creds.username} reauth_op={reauth_op}")
             try:
-                site.login(self._creds.username, self._creds.password)
+                if "@" in self._creds.username:
+                    # BotPassword 格式（User@BotName）需走传统 action=login
+                    site.tokens.clear()
+                    site.login(self._creds.username, self._creds.password)
+                else:
+                    # 主账号优先使用 action=clientlogin；敏感操作重认证时附带 elevatedSecurityToken
+                    try:
+                        self._login_with_clientlogin(site, reauth_op=reauth_op if force_reauth else None)
+                    except Exception as cl_exc:  # noqa: BLE001
+                        log_error(
+                            "WIKI",
+                            "clientlogin 失败，回退至 action=login",
+                            f"user={self._creds.username} error={cl_exc}",
+                        )
+                        site.tokens.clear()
+                        site.login(self._creds.username, self._creds.password)
+
                 self._is_logged_in = True
-                log_ok("WIKI", "Wiki 登录成功", f"user={self._creds.username}")
+                log_ok("WIKI", "Wiki 登录成功", f"user={self._creds.username} reauth={force_reauth}")
                 return site
             except Exception as exc:  # noqa: BLE001
                 # 登录失败时清空登录态，便于下次重试
@@ -179,21 +233,54 @@ class WikiClientManager:
                 details={"title": title, "error": str(exc)},
             ) from exc
 
+    @staticmethod
+    def _should_retry_with_reauth(exc: Exception) -> bool:
+        code = getattr(exc, "code", None)
+        reauth_codes = {
+            "sitecssprotected",
+            "sitejsprotected",
+            "reauthenticate",
+            "reauthentication-required",
+            "notloggedin",
+            "assertuserfailed",
+            "badtoken",
+        }
+        if isinstance(code, str) and code in reauth_codes:
+            return True
+        text = str(exc)
+        return any(k in text for k in reauth_codes)
+
     def page_save(self, title: str, text: str, summary: str, minor: bool, bot: bool) -> None:
-        site = self.ensure_login()
-        page = site.pages[title]
-        try:
-            log_info("WIKI", f"保存页面", f"title=\"{title}\" summary=\"{summary}\" minor={minor} bot={bot} text_len={len(text)}")
-            page.save(text, summary=summary, minor=minor, bot=bot)
-            log_ok("WIKI", f"保存页面成功", f"title=\"{title}\"")
-        except Exception as exc:  # noqa: BLE001
-            log_error("WIKI", f"保存页面失败", f"title=\"{title}\" error={exc}")
-            raise WikiApiError(
-                code="wiki_page_save_failed",
-                message="保存页面失败",
-                status_code=502,
-                details={"title": title, "error": str(exc)},
-            ) from exc
+        with self._lock:
+            site = self.ensure_login()
+            try:
+                log_info("WIKI", f"保存页面", f"title=\"{title}\" summary=\"{summary}\" minor={minor} bot={bot} text_len={len(text)}")
+                site.pages[title].save(text, summary=summary, minor=minor, bot=bot)
+                log_ok("WIKI", f"保存页面成功", f"title=\"{title}\"")
+                return
+            except Exception as exc:  # noqa: BLE001
+                if self._should_retry_with_reauth(exc):
+                    low_title = title.lower()
+                    reauth_op = (
+                        "editsitejscss"
+                        if (low_title.endswith(".css") or low_title.endswith(".js") or "sitecssprotected" in str(exc) or "sitejsprotected" in str(exc))
+                        else "edit"
+                    )
+                    log_info("WIKI", "保存页面触发重新认证，正在使用 clientlogin + elevatedSecurityToken 刷新会话并重试", f"title=\"{title}\" op={reauth_op} error={exc}")
+                    try:
+                        site = self.ensure_login(force_reauth=True, reauth_op=reauth_op)
+                        site.pages[title].save(text, summary=summary, minor=minor, bot=bot)
+                        log_ok("WIKI", f"重新认证后保存页面成功", f"title=\"{title}\"")
+                        return
+                    except Exception as retry_exc:  # noqa: BLE001
+                        exc = retry_exc
+                log_error("WIKI", f"保存页面失败", f"title=\"{title}\" error={exc}")
+                raise WikiApiError(
+                    code="wiki_page_save_failed",
+                    message="保存页面失败",
+                    status_code=502,
+                    details={"title": title, "error": str(exc)},
+                ) from exc
 
     def page_delete(self, title: str, reason: str) -> None:
         log_info("WIKI", f"删除页面", f"title=\"{title}\" reason=\"{reason}\"")
