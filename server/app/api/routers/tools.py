@@ -4,12 +4,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from app.api.deps import get_pagelist_service, get_wiki_manager
+from app.api.deps import get_diff_service, get_pagelist_service, get_wiki_manager
 from app.core.logging import log_info, log_error, log_ok
 from app.schemas.common import OkResponse
+from app.schemas.diff import DiffSessionCreateRequest
 from app.schemas.pagelist import CheckPagenameRequest, CheckPagenameResponse
 from app.schemas.pages import PageCreateRequest, PageDeleteRequest, PageUpdateRequest
 from app.services.categories import list_categories, list_category_members
+from app.services.diff import DiffService
 from app.services.files import get_file_info, get_file_usage
 from app.services.pagelist import PageListService
 from app.services.pages import (
@@ -76,6 +78,14 @@ TOOLS: dict[str, dict[str, Any]] = {
         "args": {"text": "str"},
         "args_schema": CheckPagenameRequest.model_json_schema(),
     },
+    "diff.create": {
+        "description": "创建 Wikitext 交互式差异审查会话并在浏览器打开实时对比与一键提交页面",
+        "args_schema": DiffSessionCreateRequest.model_json_schema(),
+    },
+    "diff.list": {
+        "description": "列出当前待审与已提交的差异审查会话",
+        "args": {},
+    },
 }
 
 
@@ -92,6 +102,7 @@ def call_tool(
     payload: dict,
     wiki: WikiClientManager = Depends(get_wiki_manager),
     pagelist_svc: PageListService = Depends(get_pagelist_service),
+    diff_svc: DiffService = Depends(get_diff_service),
 ):
     name = payload.get("name")
     args = payload.get("args") or {}
@@ -203,6 +214,27 @@ def call_tool(
             matched = pagelist_svc.check_pagename(req.text)
             result = CheckPagenameResponse(total=len(matched), matched_titles=matched).model_dump()
             log_ok("TOOL", f"工具执行成功", f"name=\"{name}\" total={result['total']}")
+            return result
+
+        if name == "diff.create":
+            req = DiffSessionCreateRequest(**args)
+            result = diff_svc.create_session(
+                wiki,
+                title=req.title,
+                modified_text=req.modified_text,
+                original_text=req.original_text,
+                mode=req.mode,
+                summary=req.summary,
+                minor=req.minor,
+                bot=req.bot,
+                open_browser=req.open_browser,
+            ).model_dump()
+            log_ok("TOOL", f"工具执行成功", f"name=\"{name}\" session_id={result['session_id']}")
+            return result
+
+        if name == "diff.list":
+            result = diff_svc.list_sessions().model_dump()
+            log_ok("TOOL", f"工具执行成功", f"name=\"{name}\" count={len(result.get('items', []))}")
             return result
 
         raise RuntimeError(f"未实现工具: {name}")

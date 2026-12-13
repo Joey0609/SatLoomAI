@@ -7,10 +7,11 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routers import admin, categories, files, pages, pagelist, site, tools
+from app.api.routers import admin, categories, diff, files, pages, pagelist, site, tools
 from app.core.config import load_app_config, load_credentials
 from app.core.errors import AppError
 from app.core.logging import log_info, setup_logging, log_error
+from app.services.diff import DiffService
 from app.services.pagelist import PageListService
 from app.wiki.client import WikiClientManager, WikiRequestContext
 
@@ -62,6 +63,12 @@ def create_app(server_dir: Path) -> FastAPI:
     app.state.pagelist_service = pagelist_svc
     pagelist_svc.ensure_fresh()
 
+    # 初始化内置差异审查服务
+    app.state.diff_service = DiffService(
+        base_http_url=f"http://{cfg.server.host}:{cfg.server.port}",
+        wiki_base_url=cfg.site.base_url,
+    )
+
     @app.get("/health")
     def health():
         return {"ok": True}
@@ -89,5 +96,7 @@ def create_app(server_dir: Path) -> FastAPI:
     app.include_router(admin.router)
     app.include_router(tools.router)
     app.include_router(pagelist.router)
+    app.include_router(diff.router)
+    app.include_router(diff.page_router)
 
     return app

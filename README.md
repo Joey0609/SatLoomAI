@@ -21,16 +21,13 @@ git clone <仓库地址> "$env:USERPROFILE\.codex\skills\satloom-wiki-editor"
 ## 项目结构
 
 ```
-├── server/                  # 本地 Wiki API 服务（FastAPI）
-│   ├── app/                 #   分层应用（core → wiki → services → api → schemas）
+├── server/                  # 本地 Wiki API / MCP 服务（FastAPI，内置差异审查页面）
+│   ├── app/                 #   分层应用（core → wiki → services → api → schemas → templates）
 │   ├── run.py               #   服务启动入口
 │   ├── config.json          #   站点与端口配置
 │   ├── credentials.json     #   登录凭证（已 gitignore）
 │   └── requirements.txt     #   依赖
 ├── cache/                   # 编辑前/后的 Wikitext 快照缓存
-├── wikitext_diff/           # Wikitext 差异对比工具
-│   └── aidiff.py            #   生成 HTML 差异报告并打开浏览器
-├── 编写规范/                 # 26 份卫星百科 Wikitext 原始规范
 ├── SKILL.md                 # AI 编辑工作流与本地 API / MCP 操作指南
 ├── WIKI_STYLE_GUIDE.md      # 卫星百科编写规范与编辑风格
 └── README.md                # 本文件
@@ -45,8 +42,8 @@ git clone <仓库地址> "$env:USERPROFILE\.codex\skills\satloom-wiki-editor"
 | **Wiki API 代理** | 通过本地 HTTP 服务（:6280）封装 MediaWiki API，提供页面 CRUD、分类查询、文件上传等 REST 接口 |
 | **Cloudflare 绕过** | 内置 cloudscraper，自动处理 Cloudflare JS Challenge |
 | **AI 编排工作流** | 定义了一套标准流程：数据获取 → 内容生成 → 差异对比 → 用户确认 → 推送编辑 |
-| **编辑规则引擎** | 整合了 26 份 wiki 规范文件为统一的编辑规则，AI 据此生成合规内容 |
-| **差异审查** | aidiff.py 生成 HTML 版差异报告，在修改推送到 Wiki 前可视化审查 |
+| **编辑规则引擎** | 统一整理为 `WIKI_STYLE_GUIDE.md`，AI 据此生成合规内容 |
+| **内置差异审查** | 服务内置 `/diff/{session_id}` 交互式页面，支持实时编辑、实时对比与一键确认提交 |
 | **缓存快照** | 每次编辑自动保存 original / modified 双份快照到 cache/，支持审计回溯 |
 
 ---
@@ -98,13 +95,13 @@ AI 会按照 `SKILL.md` 的操作流程与 `WIKI_STYLE_GUIDE.md` 的站点风格
 2. **拉取原词条** — `GET /v1/pages/{title}` 获取现有 Wiki 内容
 3. **缓存原版** — 保存到 `cache/{词条名}_{时间戳}_original.wikitext`
 4. **生成修改版** — 结合参考资料与站点风格生成新内容，并用 `POST /v1/check-pagename` 校对内链
-5. **差异对比** — 使用 aidiff.py 生成 HTML 差异报告
-6. **展示变更 + 等待确认** — 向用户展示增删改摘要
-7. **推送编辑** — 用户确认后，`PUT /v1/pages/{title}` 将修改写入 Wiki
+5. **差异对比** — 调用 `POST /v1/diff/sessions`（或 `diff.create`）打开内置实时对比与编辑页面
+6. **展示变更 + 等待确认** — 向用户展示增删改摘要与审查链接
+7. **推送编辑** — 用户可在 Diff 页面直接编辑并一键点击「确认并提交」，或确认后由 AI 调用 `PUT /v1/pages/{title}` 写入 Wiki
 
 ### 4. 审查并确认
 
-AI 会向您展示变更摘要，您可以打开 aidiff 生成的 HTML 文件逐行审阅。确认后，AI 执行推送。
+AI 会向您展示变更摘要并自动打开 `http://127.0.0.1:6280/diff/{session_id}`，您可以在页面内直接微调修改稿、实时查看差异变化，并点击「确认并提交」一键推送到 Wiki。
 
 ---
 
@@ -121,6 +118,8 @@ AI 会向您展示变更摘要，您可以打开 aidiff 生成的 HTML 文件逐
 | `GET /v1/categories/{name}/members` | 分类成员列表 |
 | `GET /v1/files/{filename}/info` | 文件信息 |
 | `POST /v1/files/upload` | 上传文件 |
+| `POST /v1/diff/sessions` | 创建内置差异审查会话 |
+| `GET /diff/{session_id}` | 交互式实时编辑对比与一键提交页面 |
 | `POST /v1/admin/shutdown` | 关闭服务 |
 
 详细文档见 `server/README.md`。

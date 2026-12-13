@@ -1,0 +1,1775 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SatLoomAI Diff</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f6fb;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --surface-3: #eef3f9;
+      --border: #dde5f0;
+      --border-strong: #c5d2e3;
+      --tx: #142033;
+      --tx-2: #4a5d75;
+      --tx-3: #6c7f98;
+      --accent: #0969da;
+      --accent-hover: #0550ae;
+      --accent-soft: rgba(9, 105, 218, 0.10);
+      --ok: #1a7f37;
+      --ok-soft: rgba(26, 127, 55, 0.12);
+      --danger: #cf222e;
+      --danger-soft: rgba(207, 34, 46, 0.12);
+      --warn: #9a6700;
+      --warn-soft: rgba(154, 103, 0, 0.12);
+      --add-bg: #e6ffec;
+      --add-num: #ccffd8;
+      --add-mark: #abf2bc;
+      --del-bg: #ffebe9;
+      --del-num: #ffd7d5;
+      --del-mark: #ffcecb;
+      --empty-bg: #f5f7fa;
+      --hunk-bg: #edf4ff;
+      --hunk-tx: #1e4b85;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.22);
+      --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html[data-theme="dark"] {
+      --bg: #070c16;
+      --surface: #0e1626;
+      --surface-2: #121d31;
+      --surface-3: #182742;
+      --border: #1f3354;
+      --border-strong: #2d4873;
+      --tx: #e6eef8;
+      --tx-2: #a9bdd6;
+      --tx-3: #7f97b5;
+      --accent: #38bdf8;
+      --accent-hover: #7dd3fc;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #3fb950;
+      --ok-soft: rgba(63, 185, 80, 0.16);
+      --danger: #f85149;
+      --danger-soft: rgba(248, 81, 73, 0.16);
+      --warn: #e3b341;
+      --warn-soft: rgba(227, 179, 65, 0.16);
+      --add-bg: rgba(46, 160, 67, 0.16);
+      --add-num: rgba(46, 160, 67, 0.26);
+      --add-mark: rgba(46, 160, 67, 0.42);
+      --del-bg: rgba(248, 81, 73, 0.16);
+      --del-num: rgba(248, 81, 73, 0.28);
+      --del-mark: rgba(248, 81, 73, 0.42);
+      --empty-bg: #0b1220;
+      --hunk-bg: #132542;
+      --hunk-tx: #93c5fd;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--tx);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes pulseHunk {
+      0% { box-shadow: inset 0 0 0 2px var(--accent); }
+      100% { box-shadow: inset 0 0 0 0 transparent; }
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+      animation: fadeSlideUp 0.35s var(--ease);
+    }
+
+    /* ===== Top Header ===== */
+    .topbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      z-index: 20;
+      flex-wrap: wrap;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1 1 260px;
+    }
+
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--accent), #2563eb);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      flex-shrink: 0;
+      text-decoration: none;
+      transition: transform 0.2s var(--ease);
+    }
+
+    .logo-badge:hover { transform: scale(1.06); }
+
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .page-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--tx);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 360px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .pill-mode { background: var(--accent-soft); color: var(--accent); }
+    .pill-pending { background: var(--warn-soft); color: var(--warn); }
+    .pill-submitted { background: var(--ok-soft); color: var(--ok); }
+    .pill-add { background: var(--ok-soft); color: var(--ok); font-family: var(--mono); }
+    .pill-del { background: var(--danger-soft); color: var(--danger); font-family: var(--mono); }
+    .pill-neutral { background: var(--surface-3); color: var(--tx-2); font-family: var(--mono); }
+
+    .stats-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .controls-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--tx-2);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.18s var(--ease), color 0.18s var(--ease), transform 0.12s ease;
+    }
+
+    .seg-btn:hover { color: var(--tx); }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--tx);
+      box-shadow: var(--shadow-sm);
+    }
+    .seg-btn:active { transform: scale(0.96); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--tx);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.18s var(--ease), border-color 0.18s var(--ease), transform 0.12s ease, box-shadow 0.18s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+    }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-primary {
+      background: var(--ok);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(26, 127, 55, 0.26);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #156d2f;
+      border-color: transparent;
+      box-shadow: 0 4px 14px rgba(26, 127, 55, 0.34);
+    }
+
+    html[data-theme="dark"] .btn-primary {
+      background: #238636;
+      color: #ffffff;
+    }
+    html[data-theme="dark"] .btn-primary:hover:not(:disabled) {
+      background: #2ea043;
+    }
+
+    .btn-sm { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
+
+    /* ===== Main Workspace ===== */
+    .workspace {
+      flex: 1 1 auto;
+      display: flex;
+      min-height: 0;
+      padding: 12px;
+      gap: 0;
+      overflow: hidden;
+      transition: all 0.25s var(--ease);
+    }
+
+    .workspace.layout-vertical { flex-direction: column; }
+    .workspace.layout-horizontal { flex-direction: row; }
+    .workspace.layout-diff-only .editor-pane,
+    .workspace.layout-diff-only .splitter { display: none; }
+
+    .pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      animation: fadeSlideUp 0.25s var(--ease);
+    }
+
+    .diff-pane { flex: 1 1 58%; }
+    .editor-pane { flex: 1 1 42%; }
+
+    .splitter {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      user-select: none;
+    }
+
+    .workspace.layout-vertical .splitter {
+      height: 12px;
+      cursor: row-resize;
+    }
+    .workspace.layout-vertical .splitter::after {
+      content: "";
+      width: 48px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      transition: background 0.18s ease, width 0.18s ease;
+    }
+    .workspace.layout-vertical .splitter:hover::after,
+    .workspace.layout-vertical .splitter.dragging::after {
+      background: var(--accent);
+      width: 72px;
+    }
+
+    .workspace.layout-horizontal .splitter {
+      width: 12px;
+      cursor: col-resize;
+    }
+    .workspace.layout-horizontal .splitter::after {
+      content: "";
+      height: 48px;
+      width: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      transition: background 0.18s ease, height 0.18s ease;
+    }
+    .workspace.layout-horizontal .splitter:hover::after,
+    .workspace.layout-horizontal .splitter.dragging::after {
+      background: var(--accent);
+      height: 72px;
+    }
+
+    .pane-head {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .pane-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--tx);
+    }
+
+    .pane-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* ===== Diff Table ===== */
+    .diff-scroll {
+      flex: 1 1 auto;
+      overflow: auto;
+      min-height: 0;
+      background: var(--surface);
+    }
+
+    .diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .diff-table col.col-num { width: 50px; }
+    .diff-table col.col-sign { width: 22px; }
+    .diff-table col.col-code { width: calc(50% - 72px); }
+    .diff-table.unified col.col-code { width: calc(100% - 122px); }
+
+    .diff-table td {
+      padding: 1px 8px;
+      vertical-align: top;
+      border-right: 1px solid var(--border);
+    }
+
+    .diff-table td:last-child { border-right: 0; }
+
+    .diff-table td.num {
+      padding: 1px 8px;
+      text-align: right;
+      color: var(--tx-3);
+      font-size: 12px;
+      user-select: none;
+      background: var(--surface-2);
+    }
+
+    .diff-table td.sign {
+      padding: 1px 4px;
+      text-align: center;
+      font-weight: 700;
+      user-select: none;
+      border-right: 0;
+    }
+
+    .diff-table td.code {
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      padding-left: 6px;
+    }
+
+    .diff-table tr.is-add td.code,
+    .diff-table tr.is-add td.sign,
+    .diff-table td.cell-add {
+      background: var(--add-bg);
+    }
+    .diff-table tr.is-add td.num,
+    .diff-table td.num-add {
+      background: var(--add-num);
+      color: var(--ok);
+    }
+    .diff-table td.sign-add { color: var(--ok); background: var(--add-bg); }
+
+    .diff-table tr.is-del td.code,
+    .diff-table tr.is-del td.sign,
+    .diff-table td.cell-del {
+      background: var(--del-bg);
+    }
+    .diff-table tr.is-del td.num,
+    .diff-table td.num-del {
+      background: var(--del-num);
+      color: var(--danger);
+    }
+    .diff-table td.sign-del { color: var(--danger); background: var(--del-bg); }
+
+    .diff-table td.cell-empty { background: var(--empty-bg); }
+
+    .diff-table mark.add-mark {
+      background: var(--add-mark);
+      color: inherit;
+      border-radius: 3px;
+      padding: 0 1px;
+    }
+
+    .diff-table mark.del-mark {
+      background: var(--del-mark);
+      color: inherit;
+      border-radius: 3px;
+      padding: 0 1px;
+    }
+
+    .diff-table tr.hunk-sep td {
+      background: var(--hunk-bg);
+      color: var(--hunk-tx);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hunk-expand-btn {
+      border: 0;
+      background: transparent;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 6px;
+      transition: background 0.15s ease;
+    }
+    .hunk-expand-btn:hover { background: var(--accent-soft); }
+
+    .diff-table tr.hunk-active {
+      animation: pulseHunk 0.9s var(--ease);
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 20px;
+      color: var(--tx-2);
+      font-size: 14px;
+      gap: 8px;
+    }
+
+    /* ===== Live Editor ===== */
+    .editor-wrap {
+      flex: 1 1 auto;
+      display: flex;
+      min-height: 0;
+      background: var(--surface);
+      position: relative;
+    }
+
+    .editor-gutter {
+      flex: 0 0 54px;
+      padding: 12px 8px 12px 6px;
+      background: var(--surface-2);
+      border-right: 1px solid var(--border);
+      color: var(--tx-3);
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.6;
+      text-align: right;
+      overflow: hidden;
+      user-select: none;
+      white-space: pre;
+    }
+
+    .editor-textarea {
+      flex: 1 1 auto;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      outline: 0;
+      resize: none;
+      padding: 12px 14px;
+      background: transparent;
+      color: var(--tx);
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.6;
+      tab-size: 2;
+      white-space: pre;
+      overflow: auto;
+    }
+
+    /* ===== Session Index Dashboard (/diff) ===== */
+    .index-view {
+      flex: 1 1 auto;
+      overflow: auto;
+      padding: 24px;
+      max-width: 1080px;
+      width: 100%;
+      margin: 0 auto;
+      animation: fadeSlideUp 0.3s var(--ease);
+    }
+
+    .session-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .session-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s ease;
+    }
+
+    .session-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      box-shadow: var(--shadow-md);
+    }
+
+    .session-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .session-card-title {
+      font-size: 15px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .session-card-meta {
+      font-size: 12px;
+      color: var(--tx-3);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* ===== Modal ===== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 15, 28, 0.56);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s var(--ease);
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 500px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      transform: translateY(14px) scale(0.96);
+      transition: transform 0.24s var(--ease);
+    }
+
+    .modal-backdrop.open .modal-dialog {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .modal-close {
+      border: 0;
+      background: transparent;
+      color: var(--tx-2);
+      font-size: 20px;
+      line-height: 1;
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .modal-close:hover { background: var(--surface-3); color: var(--tx); }
+
+    .modal-body {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--tx-2);
+    }
+
+    .field-input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--tx);
+      font-size: 14px;
+      font-family: var(--sans);
+      outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .field-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .checkbox-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--tx);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .modal-error {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 13px;
+      word-break: break-word;
+    }
+    .modal-error.visible { display: block; }
+
+    .modal-foot {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    /* ===== Toast ===== */
+    .toast-stack {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 200;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 15px;
+      border-radius: 11px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-md);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--tx);
+      transform: translateY(16px);
+      opacity: 0;
+      transition: transform 0.25s var(--ease), opacity 0.25s var(--ease);
+    }
+
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.ok { border-left: 4px solid var(--ok); }
+    .toast.err { border-left: 4px solid var(--danger); }
+    .toast a { color: var(--accent); text-decoration: none; font-weight: 700; }
+    .toast a:hover { text-decoration: underline; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand-group">
+        <a class="logo-badge" href="/diff" title="SatLoomAI Diff">SL</a>
+        <div class="title-wrap">
+          <span class="page-title" id="pageTitle">差异审查</span>
+          <span class="pill pill-mode hidden" id="modeBadge">修改</span>
+          <span class="pill pill-pending hidden" id="statusBadge">待提交</span>
+          <div class="stats-bar hidden" id="statsBar">
+            <span class="pill pill-add" id="statAdd">+0</span>
+            <span class="pill pill-del" id="statDel">-0</span>
+            <span class="pill pill-neutral" id="statHunks">0 处变更</span>
+            <span class="pill pill-neutral" id="statChars">0 字符</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-group" id="sessionControls">
+        <div class="seg" role="group" aria-label="对比方式">
+          <button type="button" class="seg-btn active" data-diff-mode="split">并排</button>
+          <button type="button" class="seg-btn" data-diff-mode="unified">行内</button>
+        </div>
+
+        <div class="seg" role="group" aria-label="分栏布局">
+          <button type="button" class="seg-btn active" data-layout="vertical">上下分栏</button>
+          <button type="button" class="seg-btn" data-layout="horizontal">左右分栏</button>
+          <button type="button" class="seg-btn" data-layout="diff-only">仅对比</button>
+        </div>
+
+        <button type="button" class="btn btn-sm" id="btnChangesOnly">仅看变更</button>
+        <button type="button" class="btn btn-sm" id="btnPrevHunk">上一处</button>
+        <button type="button" class="btn btn-sm" id="btnNextHunk">下一处</button>
+        <a class="btn btn-sm hidden" id="btnOpenWiki" target="_blank" rel="noopener">打开词条</a>
+        <button type="button" class="btn btn-sm" id="btnTheme">暗色</button>
+        <button type="button" class="btn btn-primary" id="btnSubmitOpen">确认并提交</button>
+      </div>
+    </header>
+
+    <!-- Index View (/diff) -->
+    <main class="index-view hidden" id="indexView">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <h2 style="margin:0;font-size:18px;">差异审查会话</h2>
+        <button type="button" class="btn btn-sm" id="btnRefreshList">刷新</button>
+      </div>
+      <div class="session-grid" id="sessionGrid"></div>
+    </main>
+
+    <!-- Session Workspace (/diff/{session_id}) -->
+    <main class="workspace layout-vertical hidden" id="workspace">
+      <section class="pane diff-pane" id="diffPane">
+        <div class="pane-head">
+          <div class="pane-title">
+            <span>实时差异对比</span>
+            <span class="pill pill-neutral" id="hunkCursor">0 / 0</span>
+          </div>
+          <div class="pane-actions">
+            <span class="pill pill-neutral" id="diffLatency">实时</span>
+          </div>
+        </div>
+        <div class="diff-scroll" id="diffScroll">
+          <div class="empty-state" id="diffEmpty">加载中...</div>
+          <table class="diff-table hidden" id="diffTable">
+            <colgroup id="diffColgroup"></colgroup>
+            <tbody id="diffBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="splitter" id="splitter" role="separator" aria-label="调整分栏大小"></div>
+
+      <section class="pane editor-pane" id="editorPane">
+        <div class="pane-head">
+          <div class="pane-title">
+            <span>修改稿编辑器</span>
+            <span class="pill pill-neutral" id="editorMeta">0 行 · 0 字符</span>
+          </div>
+          <div class="pane-actions">
+            <button type="button" class="btn btn-sm" id="btnCopyModified">复制</button>
+            <button type="button" class="btn btn-sm" id="btnRestoreInitial">还原修改稿</button>
+            <button type="button" class="btn btn-sm" id="btnResetOriginal">重置为原文</button>
+          </div>
+        </div>
+        <div class="editor-wrap">
+          <div class="editor-gutter" id="editorGutter">1</div>
+          <textarea class="editor-textarea" id="editorInput" spellcheck="false"></textarea>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Submit Confirmation Modal -->
+  <div class="modal-backdrop" id="submitModal" aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <span class="modal-title" id="modalTitle">确认提交到 Wiki</span>
+        <button type="button" class="modal-close" id="btnModalClose" aria-label="关闭">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong id="modalTargetTitle" style="font-size:15px;"></strong>
+          <span class="pill pill-mode" id="modalTargetMode"></span>
+          <span class="pill pill-add" id="modalStatAdd"></span>
+          <span class="pill pill-del" id="modalStatDel"></span>
+        </div>
+
+        <label class="field">
+          <span class="field-label">编辑摘要</span>
+          <input type="text" class="field-input" id="inputSummary" maxlength="500" placeholder="填写本次修改摘要" />
+        </label>
+
+        <div class="checkbox-row">
+          <label class="checkbox-item">
+            <input type="checkbox" id="inputMinor" />
+            <span>小编辑 (minor)</span>
+          </label>
+          <label class="checkbox-item">
+            <input type="checkbox" id="inputBot" />
+            <span>机器人编辑 (bot)</span>
+          </label>
+        </div>
+
+        <div class="modal-error" id="modalError"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="btnModalCancel">取消</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmSubmit">确认提交</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const state = {
+        sessionId: null,
+        session: null,
+        initialModified: '',
+        originalText: '',
+        modifiedText: '',
+        diffMode: 'split',
+        layout: 'vertical',
+        changesOnly: false,
+        expandedBlocks: new Set(),
+        hunkAnchors: [],
+        activeHunkIdx: -1,
+        isSubmitting: false,
+        renderTimer: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        pageTitle: $('pageTitle'),
+        modeBadge: $('modeBadge'),
+        statusBadge: $('statusBadge'),
+        statsBar: $('statsBar'),
+        statAdd: $('statAdd'),
+        statDel: $('statDel'),
+        statHunks: $('statHunks'),
+        statChars: $('statChars'),
+        sessionControls: $('sessionControls'),
+        btnChangesOnly: $('btnChangesOnly'),
+        btnPrevHunk: $('btnPrevHunk'),
+        btnNextHunk: $('btnNextHunk'),
+        btnOpenWiki: $('btnOpenWiki'),
+        btnTheme: $('btnTheme'),
+        btnSubmitOpen: $('btnSubmitOpen'),
+        indexView: $('indexView'),
+        sessionGrid: $('sessionGrid'),
+        btnRefreshList: $('btnRefreshList'),
+        workspace: $('workspace'),
+        diffPane: $('diffPane'),
+        editorPane: $('editorPane'),
+        splitter: $('splitter'),
+        diffScroll: $('diffScroll'),
+        diffEmpty: $('diffEmpty'),
+        diffTable: $('diffTable'),
+        diffColgroup: $('diffColgroup'),
+        diffBody: $('diffBody'),
+        hunkCursor: $('hunkCursor'),
+        diffLatency: $('diffLatency'),
+        editorMeta: $('editorMeta'),
+        editorGutter: $('editorGutter'),
+        editorInput: $('editorInput'),
+        btnCopyModified: $('btnCopyModified'),
+        btnRestoreInitial: $('btnRestoreInitial'),
+        btnResetOriginal: $('btnResetOriginal'),
+        submitModal: $('submitModal'),
+        btnModalClose: $('btnModalClose'),
+        btnModalCancel: $('btnModalCancel'),
+        btnConfirmSubmit: $('btnConfirmSubmit'),
+        modalTargetTitle: $('modalTargetTitle'),
+        modalTargetMode: $('modalTargetMode'),
+        modalStatAdd: $('modalStatAdd'),
+        modalStatDel: $('modalStatDel'),
+        inputSummary: $('inputSummary'),
+        inputMinor: $('inputMinor'),
+        inputBot: $('inputBot'),
+        modalError: $('modalError'),
+        toastStack: $('toastStack'),
+      };
+
+      // ===== Theme =====
+      function initTheme() {
+        const saved = localStorage.getItem('satloom_diff_theme');
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const theme = saved || (prefersDark ? 'dark' : 'light');
+        applyTheme(theme);
+      }
+
+      function applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        els.btnTheme.textContent = theme === 'dark' ? '浅色' : '暗色';
+      }
+
+      els.btnTheme.addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme') || 'light';
+        const next = cur === 'dark' ? 'light' : 'dark';
+        localStorage.setItem('satloom_diff_theme', next);
+        applyTheme(next);
+      });
+
+      // ===== Toast =====
+      function showToast(htmlMsg, type = 'ok', duration = 3800) {
+        const node = document.createElement('div');
+        node.className = 'toast ' + type;
+        node.innerHTML = htmlMsg;
+        els.toastStack.appendChild(node);
+        requestAnimationFrame(() => node.classList.add('show'));
+        setTimeout(() => {
+          node.classList.remove('show');
+          setTimeout(() => node.remove(), 260);
+        }, duration);
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      // ===== Fast Line Diff (LCS with prefix/suffix trimming) =====
+      function splitLines(text) {
+        if (!text) return [];
+        return text.replace(/\r\n/g, '\n').split('\n');
+      }
+
+      function computeLineOps(a, b) {
+        const n = a.length;
+        const m = b.length;
+        let start = 0;
+        while (start < n && start < m && a[start] === b[start]) start++;
+        let endA = n - 1;
+        let endB = m - 1;
+        while (endA >= start && endB >= start && a[endA] === b[endB]) {
+          endA--;
+          endB--;
+        }
+
+        const ops = [];
+        if (start > 0) ops.push({ tag: 'equal', i1: 0, i2: start, j1: 0, j2: start });
+
+        const midA = a.slice(start, endA + 1);
+        const midB = b.slice(start, endB + 1);
+        const la = midA.length;
+        const lb = midB.length;
+
+        if (la === 0 && lb > 0) {
+          ops.push({ tag: 'insert', i1: start, i2: start, j1: start, j2: start + lb });
+        } else if (lb === 0 && la > 0) {
+          ops.push({ tag: 'delete', i1: start, i2: start + la, j1: start, j2: start });
+        } else if (la > 0 && lb > 0) {
+          const midOps = diffMiddle(midA, midB, start, start);
+          for (const op of midOps) ops.push(op);
+        }
+
+        if (endA < n - 1) {
+          ops.push({ tag: 'equal', i1: endA + 1, i2: n, j1: endB + 1, j2: m });
+        }
+        return ops;
+      }
+
+      function diffMiddle(a, b, offA, offB) {
+        const n = a.length;
+        const m = b.length;
+        // Myers O((N+M)D) for crisp & fast diffs even on large articles
+        const max = n + m;
+        if (n * m > 3500000 && max > 8000) {
+          return [{ tag: 'replace', i1: offA, i2: offA + n, j1: offB, j2: offB + m }];
+        }
+
+        const v = new Int32Array(2 * max + 1);
+        const offset = max;
+        const trace = [];
+        let foundD = -1;
+
+        for (let d = 0; d <= max; d++) {
+          trace.push(v.slice());
+          for (let k = -d; k <= d; k += 2) {
+            let x;
+            if (k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])) {
+              x = v[offset + k + 1];
+            } else {
+              x = v[offset + k - 1] + 1;
+            }
+            let y = x - k;
+            while (x < n && y < m && a[x] === b[y]) {
+              x++;
+              y++;
+            }
+            v[offset + k] = x;
+            if (x >= n && y >= m) {
+              foundD = d;
+              break;
+            }
+          }
+          if (foundD >= 0) break;
+        }
+
+        if (foundD < 0) {
+          return [{ tag: 'replace', i1: offA, i2: offA + n, j1: offB, j2: offB + m }];
+        }
+
+        // Backtrack to raw edits
+        const steps = [];
+        let x = n;
+        let y = m;
+        for (let d = foundD; d > 0; d--) {
+          const prevV = trace[d];
+          const k = x - y;
+          let prevK;
+          if (k === -d || (k !== d && prevV[offset + k - 1] < prevV[offset + k + 1])) {
+            prevK = k + 1;
+          } else {
+            prevK = k - 1;
+          }
+          const prevX = prevV[offset + prevK];
+          const prevY = prevX - prevK;
+          while (x > prevX && y > prevY) {
+            steps.push({ type: 'eq', x: x - 1, y: y - 1 });
+            x--;
+            y--;
+          }
+          if (x === prevX) {
+            steps.push({ type: 'ins', x, y: y - 1 });
+            y--;
+          } else {
+            steps.push({ type: 'del', x: x - 1, y });
+            x--;
+          }
+        }
+        while (x > 0 && y > 0) {
+          steps.push({ type: 'eq', x: x - 1, y: y - 1 });
+          x--;
+          y--;
+        }
+        steps.reverse();
+
+        // Group into equal / delete / insert / replace opcodes
+        const ops = [];
+        let idx = 0;
+        while (idx < steps.length) {
+          if (steps[idx].type === 'eq') {
+            const i1 = steps[idx].x;
+            const j1 = steps[idx].y;
+            let len = 0;
+            while (idx < steps.length && steps[idx].type === 'eq') {
+              len++;
+              idx++;
+            }
+            ops.push({ tag: 'equal', i1: offA + i1, i2: offA + i1 + len, j1: offB + j1, j2: offB + j1 + len });
+          } else {
+            let delStart = null, delCount = 0;
+            let insStart = null, insCount = 0;
+            let anchorX = steps[idx].x;
+            let anchorY = steps[idx].y;
+            while (idx < steps.length && steps[idx].type !== 'eq') {
+              if (steps[idx].type === 'del') {
+                if (delStart === null) delStart = steps[idx].x;
+                delCount++;
+              } else {
+                if (insStart === null) insStart = steps[idx].y;
+                insCount++;
+              }
+              idx++;
+            }
+            const i1 = delStart !== null ? offA + delStart : offA + anchorX;
+            const j1 = insStart !== null ? offB + insStart : offB + anchorY;
+            const tag = delCount && insCount ? 'replace' : (delCount ? 'delete' : 'insert');
+            ops.push({ tag, i1, i2: i1 + delCount, j1, j2: j1 + insCount });
+          }
+        }
+        return ops;
+      }
+
+      // Inline character highlight for replaced lines
+      function renderInlineDiff(oldStr, newStr) {
+        if (oldStr === newStr) {
+          const esc = escapeHtml(oldStr);
+          return [esc, esc];
+        }
+        if (oldStr.length + newStr.length > 1600) {
+          return [escapeHtml(oldStr), escapeHtml(newStr)];
+        }
+        let pre = 0;
+        const minLen = Math.min(oldStr.length, newStr.length);
+        while (pre < minLen && oldStr[pre] === newStr[pre]) pre++;
+        let suf = 0;
+        while (
+          suf < minLen - pre &&
+          oldStr[oldStr.length - 1 - suf] === newStr[newStr.length - 1 - suf]
+        ) suf++;
+
+        const p = escapeHtml(oldStr.slice(0, pre));
+        const s = suf > 0 ? escapeHtml(oldStr.slice(oldStr.length - suf)) : '';
+        const midOld = oldStr.slice(pre, oldStr.length - suf);
+        const midNew = newStr.slice(pre, newStr.length - suf);
+
+        const leftHtml = p + (midOld ? `<mark class="del-mark">${escapeHtml(midOld)}</mark>` : '') + s;
+        const rightHtml = p + (midNew ? `<mark class="add-mark">${escapeHtml(midNew)}</mark>` : '') + s;
+        return [leftHtml, rightHtml];
+      }
+
+      // ===== Render Diff =====
+      function renderDiff() {
+        const t0 = performance.now();
+        const origLines = splitLines(state.originalText);
+        const modLines = splitLines(state.modifiedText);
+        const ops = computeLineOps(origLines, modLines);
+
+        let added = 0;
+        let removed = 0;
+        let hunks = 0;
+        for (const op of ops) {
+          if (op.tag === 'equal') continue;
+          hunks++;
+          if (op.tag === 'insert' || op.tag === 'replace') added += op.j2 - op.j1;
+          if (op.tag === 'delete' || op.tag === 'replace') removed += op.i2 - op.i1;
+        }
+
+        // Update stats
+        els.statAdd.textContent = `+${added}`;
+        els.statDel.textContent = `-${removed}`;
+        els.statHunks.textContent = `${hunks} 处变更`;
+        const charDelta = state.modifiedText.length - state.originalText.length;
+        const deltaStr = charDelta >= 0 ? `+${charDelta}` : `${charDelta}`;
+        els.statChars.textContent = `${state.modifiedText.length} 字符 (${deltaStr})`;
+        els.editorMeta.textContent = `${modLines.length} 行 · ${state.modifiedText.length} 字符`;
+
+        if (state.diffMode === 'split') {
+          els.diffTable.classList.remove('unified');
+          els.diffColgroup.innerHTML =
+            '<col class="col-num"><col class="col-sign"><col class="col-code">' +
+            '<col class="col-num"><col class="col-sign"><col class="col-code">';
+        } else {
+          els.diffTable.classList.add('unified');
+          els.diffColgroup.innerHTML =
+            '<col class="col-num"><col class="col-num"><col class="col-sign"><col class="col-code">';
+        }
+
+        if (origLines.length === 0 && modLines.length === 0) {
+          els.diffTable.classList.add('hidden');
+          els.diffEmpty.classList.remove('hidden');
+          els.diffEmpty.textContent = '内容为空';
+          state.hunkAnchors = [];
+          updateHunkCursor();
+          return;
+        }
+
+        const CONTEXT = 3;
+        const rows = [];
+        let hunkIdx = 0;
+
+        for (let oi = 0; oi < ops.length; oi++) {
+          const op = ops[oi];
+          if (op.tag === 'equal') {
+            const len = op.i2 - op.i1;
+            const expanded = !state.changesOnly || state.expandedBlocks.has(oi);
+            if (expanded || len <= CONTEXT * 2 + 1) {
+              for (let k = 0; k < len; k++) {
+                rows.push(renderEqualRow(op.i1 + k, op.j1 + k, origLines[op.i1 + k]));
+              }
+            } else {
+              const showTop = oi > 0 ? CONTEXT : 0;
+              const showBot = oi < ops.length - 1 ? CONTEXT : 0;
+              for (let k = 0; k < showTop; k++) {
+                rows.push(renderEqualRow(op.i1 + k, op.j1 + k, origLines[op.i1 + k]));
+              }
+              const hiddenCount = len - showTop - showBot;
+              if (hiddenCount > 0) {
+                const colspan = state.diffMode === 'split' ? 6 : 4;
+                rows.push(
+                  `<tr class="hunk-sep"><td colspan="${colspan}">` +
+                  `已折叠 ${hiddenCount} 行未变更内容 ` +
+                  `<button type="button" class="hunk-expand-btn" data-expand-op="${oi}">展开</button>` +
+                  `</td></tr>`
+                );
+              }
+              for (let k = len - showBot; k < len; k++) {
+                rows.push(renderEqualRow(op.i1 + k, op.j1 + k, origLines[op.i1 + k]));
+              }
+            }
+          } else {
+            const curHunk = hunkIdx++;
+            if (state.diffMode === 'split') {
+              const delLen = op.i2 - op.i1;
+              const insLen = op.j2 - op.j1;
+              const pairLen = Math.max(delLen, insLen);
+              for (let k = 0; k < pairLen; k++) {
+                const hasL = k < delLen;
+                const hasR = k < insLen;
+                const lNum = hasL ? op.i1 + k + 1 : '';
+                const rNum = hasR ? op.j1 + k + 1 : '';
+                let lHtml = '';
+                let rHtml = '';
+                if (hasL && hasR) {
+                  [lHtml, rHtml] = renderInlineDiff(origLines[op.i1 + k], modLines[op.j1 + k]);
+                } else if (hasL) {
+                  lHtml = escapeHtml(origLines[op.i1 + k]);
+                } else if (hasR) {
+                  rHtml = escapeHtml(modLines[op.j1 + k]);
+                }
+                const anchorAttr = k === 0 ? ` data-hunk="${curHunk}"` : '';
+                rows.push(
+                  `<tr${anchorAttr}>` +
+                  `<td class="num ${hasL ? 'num-del' : 'cell-empty'}">${lNum}</td>` +
+                  `<td class="sign ${hasL ? 'sign-del' : 'cell-empty'}">${hasL ? '-' : ''}</td>` +
+                  `<td class="code ${hasL ? 'cell-del' : 'cell-empty'}">${lHtml}</td>` +
+                  `<td class="num ${hasR ? 'num-add' : 'cell-empty'}">${rNum}</td>` +
+                  `<td class="sign ${hasR ? 'sign-add' : 'cell-empty'}">${hasR ? '+' : ''}</td>` +
+                  `<td class="code ${hasR ? 'cell-add' : 'cell-empty'}">${rHtml}</td>` +
+                  `</tr>`
+                );
+              }
+            } else {
+              let first = true;
+              const delLen = op.i2 - op.i1;
+              const insLen = op.j2 - op.j1;
+              for (let k = 0; k < delLen; k++) {
+                const anchorAttr = first ? ` data-hunk="${curHunk}"` : '';
+                first = false;
+                let html = escapeHtml(origLines[op.i1 + k]);
+                if (k < insLen) html = renderInlineDiff(origLines[op.i1 + k], modLines[op.j1 + k])[0];
+                rows.push(
+                  `<tr class="is-del"${anchorAttr}>` +
+                  `<td class="num">${op.i1 + k + 1}</td>` +
+                  `<td class="num"></td>` +
+                  `<td class="sign sign-del">-</td>` +
+                  `<td class="code">${html}</td>` +
+                  `</tr>`
+                );
+              }
+              for (let k = 0; k < insLen; k++) {
+                const anchorAttr = first ? ` data-hunk="${curHunk}"` : '';
+                first = false;
+                let html = escapeHtml(modLines[op.j1 + k]);
+                if (k < delLen) html = renderInlineDiff(origLines[op.i1 + k], modLines[op.j1 + k])[1];
+                rows.push(
+                  `<tr class="is-add"${anchorAttr}>` +
+                  `<td class="num"></td>` +
+                  `<td class="num">${op.j1 + k + 1}</td>` +
+                  `<td class="sign sign-add">+</td>` +
+                  `<td class="code">${html}</td>` +
+                  `</tr>`
+                );
+              }
+            }
+          }
+        }
+
+        els.diffEmpty.classList.add('hidden');
+        els.diffTable.classList.remove('hidden');
+        els.diffBody.innerHTML = rows.join('');
+
+        state.hunkAnchors = Array.from(els.diffBody.querySelectorAll('tr[data-hunk]'));
+        if (state.activeHunkIdx >= state.hunkAnchors.length) {
+          state.activeHunkIdx = state.hunkAnchors.length ? 0 : -1;
+        }
+        updateHunkCursor();
+
+        const dt = Math.max(1, Math.round(performance.now() - t0));
+        els.diffLatency.textContent = `${dt} ms`;
+      }
+
+      function renderEqualRow(i, j, lineText) {
+        const esc = escapeHtml(lineText);
+        if (state.diffMode === 'split') {
+          return (
+            `<tr>` +
+            `<td class="num">${i + 1}</td><td class="sign"></td><td class="code">${esc}</td>` +
+            `<td class="num">${j + 1}</td><td class="sign"></td><td class="code">${esc}</td>` +
+            `</tr>`
+          );
+        }
+        return `<tr><td class="num">${i + 1}</td><td class="num">${j + 1}</td><td class="sign"></td><td class="code">${esc}</td></tr>`;
+      }
+
+      function scheduleRender() {
+        clearTimeout(state.renderTimer);
+        state.renderTimer = setTimeout(renderDiff, 55);
+      }
+
+      function updateHunkCursor() {
+        const total = state.hunkAnchors.length;
+        const cur = total > 0 && state.activeHunkIdx >= 0 ? state.activeHunkIdx + 1 : 0;
+        els.hunkCursor.textContent = `${cur} / ${total}`;
+        els.btnPrevHunk.disabled = total === 0;
+        els.btnNextHunk.disabled = total === 0;
+      }
+
+      function jumpHunk(delta) {
+        const total = state.hunkAnchors.length;
+        if (!total) return;
+        if (state.activeHunkIdx < 0) {
+          state.activeHunkIdx = delta > 0 ? 0 : total - 1;
+        } else {
+          state.activeHunkIdx = (state.activeHunkIdx + delta + total) % total;
+        }
+        const row = state.hunkAnchors[state.activeHunkIdx];
+        if (row) {
+          row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          row.classList.remove('hunk-active');
+          void row.offsetWidth;
+          row.classList.add('hunk-active');
+        }
+        updateHunkCursor();
+      }
+
+      // ===== Editor Gutter =====
+      function syncGutter() {
+        const count = Math.max(1, splitLines(els.editorInput.value).length);
+        const nums = new Array(count);
+        for (let i = 0; i < count; i++) nums[i] = i + 1;
+        els.editorGutter.textContent = nums.join('\n');
+        els.editorGutter.scrollTop = els.editorInput.scrollTop;
+      }
+
+      els.editorInput.addEventListener('scroll', () => {
+        els.editorGutter.scrollTop = els.editorInput.scrollTop;
+      });
+
+      els.editorInput.addEventListener('input', () => {
+        state.modifiedText = els.editorInput.value;
+        syncGutter();
+        scheduleRender();
+      });
+
+      els.editorInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const el = els.editorInput;
+          const start = el.selectionStart;
+          const end = el.selectionEnd;
+          el.value = el.value.slice(0, start) + '  ' + el.value.slice(end);
+          el.selectionStart = el.selectionEnd = start + 2;
+          state.modifiedText = el.value;
+          syncGutter();
+          scheduleRender();
+        }
+      });
+
+      // ===== Expand folded equal blocks =====
+      els.diffBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-expand-op]');
+        if (!btn) return;
+        state.expandedBlocks.add(Number(btn.dataset.expandOp));
+        renderDiff();
+      });
+
+      // ===== Controls =====
+      document.querySelectorAll('[data-diff-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.diffMode = btn.dataset.diffMode;
+          document.querySelectorAll('[data-diff-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+          renderDiff();
+        });
+      });
+
+      document.querySelectorAll('[data-layout]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.layout = btn.dataset.layout;
+          document.querySelectorAll('[data-layout]').forEach((b) => b.classList.toggle('active', b === btn));
+          els.workspace.classList.remove('layout-vertical', 'layout-horizontal', 'layout-diff-only');
+          els.workspace.classList.add('layout-' + state.layout);
+          els.diffPane.style.flex = '';
+          els.editorPane.style.flex = '';
+        });
+      });
+
+      els.btnChangesOnly.addEventListener('click', () => {
+        state.changesOnly = !state.changesOnly;
+        state.expandedBlocks.clear();
+        els.btnChangesOnly.classList.toggle('active', state.changesOnly);
+        renderDiff();
+      });
+
+      els.btnPrevHunk.addEventListener('click', () => jumpHunk(-1));
+      els.btnNextHunk.addEventListener('click', () => jumpHunk(1));
+
+      els.btnCopyModified.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(state.modifiedText);
+          showToast('已复制修改稿', 'ok', 2000);
+        } catch {
+          showToast('复制失败', 'err', 2400);
+        }
+      });
+
+      els.btnRestoreInitial.addEventListener('click', () => {
+        state.modifiedText = state.initialModified;
+        els.editorInput.value = state.modifiedText;
+        state.expandedBlocks.clear();
+        syncGutter();
+        renderDiff();
+        showToast('已还原为初始修改稿', 'ok', 2000);
+      });
+
+      els.btnResetOriginal.addEventListener('click', () => {
+        state.modifiedText = state.originalText;
+        els.editorInput.value = state.modifiedText;
+        state.expandedBlocks.clear();
+        syncGutter();
+        renderDiff();
+        showToast('已重置为原文', 'ok', 2000);
+      });
+
+      // ===== Draggable Splitter =====
+      (function initSplitter() {
+        let dragging = false;
+        els.splitter.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          dragging = true;
+          els.splitter.classList.add('dragging');
+          document.body.style.cursor = state.layout === 'horizontal' ? 'col-resize' : 'row-resize';
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!dragging) return;
+          const rect = els.workspace.getBoundingClientRect();
+          if (state.layout === 'horizontal') {
+            const pct = Math.max(20, Math.min(80, ((e.clientX - rect.left) / rect.width) * 100));
+            els.diffPane.style.flex = `0 0 ${pct}%`;
+            els.editorPane.style.flex = `1 1 ${100 - pct}%`;
+          } else if (state.layout === 'vertical') {
+            const pct = Math.max(20, Math.min(80, ((e.clientY - rect.top) / rect.height) * 100));
+            els.diffPane.style.flex = `0 0 ${pct}%`;
+            els.editorPane.style.flex = `1 1 ${100 - pct}%`;
+          }
+        });
+
+        window.addEventListener('mouseup', () => {
+          if (!dragging) return;
+          dragging = false;
+          els.splitter.classList.remove('dragging');
+          document.body.style.cursor = '';
+        });
+      })();
+
+      // ===== Submit Modal =====
+      function openSubmitModal() {
+        if (!state.session) return;
+        els.modalTargetTitle.textContent = state.session.title;
+        els.modalTargetMode.textContent = state.session.mode === 'create' ? '新建词条' : '修改词条';
+        els.modalStatAdd.textContent = els.statAdd.textContent;
+        els.modalStatDel.textContent = els.statDel.textContent;
+        els.modalError.textContent = '';
+        els.modalError.classList.remove('visible');
+        els.submitModal.classList.add('open');
+        els.submitModal.setAttribute('aria-hidden', 'false');
+        setTimeout(() => els.inputSummary.focus(), 60);
+      }
+
+      function closeSubmitModal() {
+        if (state.isSubmitting) return;
+        els.submitModal.classList.remove('open');
+        els.submitModal.setAttribute('aria-hidden', 'true');
+      }
+
+      els.btnSubmitOpen.addEventListener('click', openSubmitModal);
+      els.btnModalClose.addEventListener('click', closeSubmitModal);
+      els.btnModalCancel.addEventListener('click', closeSubmitModal);
+
+      // Click outside modal closes it when not submitting
+      els.submitModal.addEventListener('mousedown', (e) => {
+        if (e.target === els.submitModal) closeSubmitModal();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && els.submitModal.classList.contains('open')) {
+          closeSubmitModal();
+        }
+      });
+
+      els.btnConfirmSubmit.addEventListener('click', async () => {
+        if (!state.sessionId || state.isSubmitting) return;
+        state.isSubmitting = true;
+        els.btnConfirmSubmit.disabled = true;
+        els.btnModalCancel.disabled = true;
+        els.btnModalClose.disabled = true;
+        els.btnConfirmSubmit.innerHTML = '<span class="spinner"></span><span>提交中...</span>';
+        els.modalError.classList.remove('visible');
+
+        try {
+          const resp = await fetch(`/v1/diff/sessions/${encodeURIComponent(state.sessionId)}/submit`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              modified_text: state.modifiedText,
+              summary: els.inputSummary.value.trim(),
+              minor: els.inputMinor.checked,
+              bot: els.inputBot.checked,
+              mode: state.session.mode,
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            const detail = data.details && data.details.error ? `：${data.details.error}` : '';
+            throw new Error((data.message || `HTTP ${resp.status}`) + detail);
+          }
+
+          state.session.status = 'submitted';
+          els.statusBadge.textContent = '已提交';
+          els.statusBadge.className = 'pill pill-submitted';
+          els.btnSubmitOpen.textContent = '再次提交';
+
+          state.isSubmitting = false;
+          closeSubmitModal();
+          showToast(
+            `已提交「${escapeHtml(data.title)}」 <a href="${escapeHtml(data.wiki_url)}" target="_blank" rel="noopener">打开词条</a>`,
+            'ok',
+            6000
+          );
+        } catch (err) {
+          els.modalError.textContent = err.message || String(err);
+          els.modalError.classList.add('visible');
+        } finally {
+          state.isSubmitting = false;
+          els.btnConfirmSubmit.disabled = false;
+          els.btnModalCancel.disabled = false;
+          els.btnModalClose.disabled = false;
+          els.btnConfirmSubmit.textContent = '确认提交';
+        }
+      });
+
+      // ===== Load Data =====
+      async function loadSession(sessionId) {
+        state.sessionId = sessionId;
+        els.indexView.classList.add('hidden');
+        els.workspace.classList.remove('hidden');
+        els.sessionControls.classList.remove('hidden');
+
+        try {
+          const resp = await fetch(`/v1/diff/sessions/${encodeURIComponent(sessionId)}`);
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.message || `HTTP ${resp.status}`);
+
+          state.session = data;
+          state.originalText = data.original_text || '';
+          state.modifiedText = data.modified_text || '';
+          state.initialModified = state.modifiedText;
+
+          document.title = `${data.title} - SatLoomAI Diff`;
+          els.pageTitle.textContent = data.title;
+          els.modeBadge.textContent = data.mode === 'create' ? '新建' : '修改';
+          els.modeBadge.classList.remove('hidden');
+
+          els.statusBadge.textContent = data.status === 'submitted' ? '已提交' : '待提交';
+          els.statusBadge.className = 'pill ' + (data.status === 'submitted' ? 'pill-submitted' : 'pill-pending');
+          els.statusBadge.classList.remove('hidden');
+
+          els.statsBar.classList.remove('hidden');
+          if (data.wiki_url) {
+            els.btnOpenWiki.href = data.wiki_url;
+            els.btnOpenWiki.classList.remove('hidden');
+          }
+
+          els.inputSummary.value = data.summary || '';
+          els.inputMinor.checked = !!data.minor;
+          els.inputBot.checked = !!data.bot;
+          els.editorInput.value = state.modifiedText;
+          syncGutter();
+          renderDiff();
+        } catch (err) {
+          els.diffTable.classList.add('hidden');
+          els.diffEmpty.classList.remove('hidden');
+          els.diffEmpty.textContent = `加载失败：${err.message || err}`;
+          els.btnSubmitOpen.disabled = true;
+        }
+      }
+
+      async function loadSessionList() {
+        els.workspace.classList.add('hidden');
+        els.indexView.classList.remove('hidden');
+        els.sessionControls.classList.add('hidden');
+        els.modeBadge.classList.add('hidden');
+        els.statusBadge.classList.add('hidden');
+        els.statsBar.classList.add('hidden');
+        els.pageTitle.textContent = 'SatLoomAI Diff';
+
+        try {
+          const resp = await fetch('/v1/diff/sessions');
+          const data = await resp.json();
+          const items = data.items || [];
+          if (!items.length) {
+            els.sessionGrid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">暂无差异审查会话</div>';
+            return;
+          }
+          els.sessionGrid.innerHTML = items.map((it) => {
+            const stCls = it.status === 'submitted' ? 'pill-submitted' : 'pill-pending';
+            const stTxt = it.status === 'submitted' ? '已提交' : '待提交';
+            const modeTxt = it.mode === 'create' ? '新建' : '修改';
+            return (
+              `<a class="session-card" href="/diff/${encodeURIComponent(it.session_id)}">` +
+              `<div class="session-card-head">` +
+              `<span class="session-card-title">${escapeHtml(it.title)}</span>` +
+              `<span class="pill ${stCls}">${stTxt}</span>` +
+              `</div>` +
+              `<div class="stats-bar">` +
+              `<span class="pill pill-mode">${modeTxt}</span>` +
+              `<span class="pill pill-add">+${it.stats.added_lines}</span>` +
+              `<span class="pill pill-del">-${it.stats.removed_lines}</span>` +
+              `<span class="pill pill-neutral">${it.stats.changed_blocks} 处变更</span>` +
+              `</div>` +
+              `<div class="session-card-meta">` +
+              `<span>${escapeHtml(it.summary || it.session_id)}</span>` +
+              `<span>${escapeHtml((it.created_at || '').replace('T', ' ').slice(0, 19))}</span>` +
+              `</div>` +
+              `</a>`
+            );
+          }).join('');
+        } catch (err) {
+          els.sessionGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">加载失败：${escapeHtml(err.message || String(err))}</div>`;
+        }
+      }
+
+      els.btnRefreshList.addEventListener('click', loadSessionList);
+
+      // ===== Boot =====
+      initTheme();
+      const match = window.location.pathname.match(/^\/diff\/([^/]+)\/?$/);
+      if (match && match[1]) {
+        loadSession(decodeURIComponent(match[1]));
+      } else {
+        loadSessionList();
+      }
+    })();
+  </script>
+</body>
+</html>

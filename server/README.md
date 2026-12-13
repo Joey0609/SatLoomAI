@@ -80,5 +80,10 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:6280/v1/admin/shutdown
   - `GET /v1/files/{filename}/usage` 文件使用情况
   - `GET /v1/files/{filename}/download` 下载（流式）
   - `POST /v1/files/upload` 上传（multipart）
+- 差异审查（内置 Web UI）
+  - `POST /v1/diff/sessions` 创建差异审查会话（可自动打开浏览器）
+  - `GET /v1/diff/sessions` / `GET /v1/diff/sessions/{session_id}` 查询会话列表或详情
+  - `POST /v1/diff/sessions/{session_id}/submit` 确认并一键提交修改稿到 Wiki
+  - `GET /diff` / `GET /diff/{session_id}` 打开实时编辑对比与一键提交页面
 - 管理
   - `POST /v1/admin/shutdown` 关闭服务

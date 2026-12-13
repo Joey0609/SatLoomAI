@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import Request
 
 from app.core.config import AppConfig, Credentials, load_app_config, load_credentials
+from app.services.diff import DiffService
 from app.services.pagelist import PageListService
 from app.wiki.client import WikiClientManager, WikiRequestContext
 
@@ -60,4 +61,16 @@ def get_pagelist_service(request: Request) -> PageListService:
 
     svc = _PLS(wiki)
     request.app.state.pagelist_service = svc
+    return svc
+
+
+def get_diff_service(request: Request) -> DiffService:
+    svc: DiffService | None = getattr(request.app.state, "diff_service", None)
+    if svc is not None:
+        return svc
+
+    cfg = get_config(request)
+    base_http_url = f"http://{cfg.server.host}:{cfg.server.port}"
+    svc = DiffService(base_http_url=base_http_url, wiki_base_url=cfg.site.base_url)
+    request.app.state.diff_service = svc
     return svc
